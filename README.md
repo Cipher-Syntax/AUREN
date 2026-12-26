@@ -1,0 +1,155 @@
+# AUREN
+
+### An intelligent presence.
+
+AUREN is an AI-powered, voice-controlled Android assistant designed to make everyday device interactions more natural, accessible, and convenient.
+
+With conversational artificial intelligence, hands-free voice interaction, and native Android device integration, AUREN aims to provide an intelligent assistant that can understand requests, respond naturally, and perform supported device operations.
+
+The goal is to create an assistant that feels less like a traditional command-based tool and more like a natural presence on your device.
+
+## Vision
+
+AUREN aims to bring conversational intelligence and practical device control together in a single Android application.
+
+Instead of navigating through multiple menus or manually performing routine operations, users can communicate with AUREN using natural language.
+
+Whether asking a question, having a conversation, or requesting a supported device operation, AUREN is designed to understand the user's intent and respond accordingly.
+
+## Core Features
+
+### Voice Interaction
+
+- Hands-free activation using the wake phrase **"Hey Auren."**
+- Local wake-word detection.
+- Speech-to-text recognition.
+- Natural text-to-speech responses.
+- Voice interaction while the application runs in the background, subject to Android restrictions.
+- Listening, processing, speaking, and idle states.
+
+### AI Conversation
+
+- Natural-language conversations.
+- Context-aware responses.
+- Conversation history and persistence.
+- Integration with configurable cloud AI providers.
+- Structured interpretation of user requests.
+
+### Device Control
+
+- Launch supported applications.
+- Open Android settings.
+- Control supported device functions.
+- Retrieve device information.
+- Execute supported operations through native Android capabilities.
+- Provide feedback based on actual execution results.
+
+### Intelligent Action Execution
+
+- Structured AI tool calling.
+- Predefined and validated device actions.
+- Permission and capability verification.
+- Explicit confirmation for sensitive operations.
+- Separate normal and root-enabled execution modes.
+- Native execution result reporting.
+
+### Background Operation
+
+- Android foreground service.
+- Persistent notification.
+- Local wake-word monitoring.
+- Assistant activation, pausing, and stopping controls.
+- Background runtime management within Android's platform restrictions.
+
+## Architecture Philosophy
+
+AUREN follows a backend-first architecture with clearly separated responsibilities.
+
+The backend acts as the single source of truth for application-owned data, authentication, business logic, conversations, AI orchestration, tool definitions, and activity records.
+
+The Android application provides the user interface and communicates with the backend.
+
+The native Android layer handles device-specific functionality, including microphone access, background services, permissions, and actual device-action execution.
+
+AI-generated actions are never treated as executable instructions by themselves. They must pass through predefined tool schemas, authorization checks, and native validation before execution.
+
+## Privacy and Security
+
+Privacy and security are fundamental to AUREN's design.
+
+- Wake-word detection is intended to happen locally on the device.
+- Microphone audio is not continuously streamed to cloud services.
+- Speech recognition is activated after wake-word detection or explicit user activation.
+- Authentication protects user-owned application data.
+- Device actions are restricted to predefined capabilities.
+- Native Android independently validates device operations.
+- Sensitive operations require explicit user confirmation.
+- Raw microphone audio is not persisted by default.
+
+Cloud AI functionality requires an internet connection. Basic supported device operations should remain available offline whenever the required Android capabilities are available.
+
+## Design Philosophy
+
+AUREN uses a monochromatic visual identity built around black, white, and neutral gray.
+
+Its interface is designed to be:
+
+- Minimal and distraction-free.
+- Dark-mode only.
+- Clean and modern.
+- Consistent and accessible.
+- Responsive to voice interaction.
+- Focused on functionality rather than unnecessary decoration.
+
+The visual experience should reflect AUREN's identity: calm, intelligent, and professional.
+
+## Technology
+
+AUREN is built around the following technologies:
+
+- **React Native and Expo** for the Android application.
+- **JavaScript** for mobile application development.
+- **Kotlin** for native Android functionality.
+- **NativeWind and Tailwind CSS** for interface styling.
+- **Python and Django** for backend development.
+- **Django REST Framework** for API development.
+- **PostgreSQL** for persistent application data.
+- **Cloud LLM providers** for conversational intelligence.
+
+Additional infrastructure will be introduced when required by actual application features.
+
+## Platform
+
+AUREN initially targets Android devices.
+
+Background microphone access, foreground services, and device-control capabilities are subject to Android version requirements, device permissions, manufacturer restrictions, and available system APIs.
+
+Some operations may require additional permissions or root access. Not every device operation can be performed through standard Android APIs.
+
+## Project Status
+
+AUREN is currently in the planning and architecture stage.
+
+Development will follow an incremental, specification-driven approach. Features will be implemented in independently verifiable units, with each unit tested before moving to the next.
+
+The initial development priorities are:
+
+1. Establish the Django backend and PostgreSQL database.
+2. Implement authentication and application data management.
+3. Develop AI orchestration and structured tool calling.
+4. Build the React Native application.
+5. Integrate native Android voice and background functionality.
+6. Implement and verify supported device operations.
+7. Integrate the complete hands-free assistant experience.
+
+Features described in this README represent the intended product scope and should not be considered implemented until verified.
+
+## Project Philosophy
+
+AUREN is built around a simple principle:
+
+**Technology should adapt to the way people communicate, not force people to adapt to technology.**
+
+An intelligent assistant should understand intent, act responsibly, respect user control, and communicate clearly.
+
+**AUREN — An intelligent presence.**
