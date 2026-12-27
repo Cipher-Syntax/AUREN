@@ -172,6 +172,23 @@ Device registration accepts `device_identifier` (required, globally unique) and 
 
 Each capability accepts `action` (required), `supported` (required boolean), `execution_mode` (`normal`, `root`, or `both`), and optional JSON-object `details`. Capability replacement replaces the complete set; an empty list clears it. Requests to another user's device or capabilities return HTTP `404`.
 
+### Conversation API
+
+Conversation endpoints require a valid Bearer access token and are scoped to the authenticated owner. All endpoints are under `/api/v1/conversations/` and use the standard AUREN response envelopes.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/v1/conversations/` | List the authenticated user's conversations ordered by most recent activity (`-updated_at, -id`) |
+| POST | `/api/v1/conversations/` | Create a conversation with an optional `title` (max 200 characters, defaults to `""`) |
+| GET | `/api/v1/conversations/{id}/` | Retrieve an owned conversation |
+| DELETE | `/api/v1/conversations/{id}/` | Delete an owned conversation and cascade its messages |
+| GET | `/api/v1/conversations/{id}/messages/` | Retrieve the conversation's messages ordered oldest first (`created_at, id`) |
+| POST | `/api/v1/conversations/{id}/messages/` | Append a `user` message to the owned conversation |
+
+Conversation representations contain only `id`, `title`, `created_at`, and `updated_at`. Message representations contain only `id`, `role`, `content`, `created_at`, and `updated_at`.
+
+Message creation accepts required nonblank `content` (stored as supplied) and optionally `role: "user"`; any other role is rejected, and public clients cannot create `assistant` or `system` messages. Creating a message refreshes the parent conversation's `updated_at`. Unknown fields are rejected with HTTP `400`. Another user's or nonexistent conversation returns HTTP `404`.
+
 ## Platform
 
 AUREN initially targets Android devices.

@@ -50,6 +50,7 @@ INSTALLED_APPS = [
 
     # LOCAL APPS
     'apps.accounts.apps.AccountsConfig',
+    'apps.conversations.apps.ConversationsConfig',
     'apps.devices.apps.DevicesConfig',
 ]
 
