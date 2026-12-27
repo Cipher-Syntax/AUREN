@@ -118,6 +118,28 @@ AUREN is built around the following technologies:
 
 Additional infrastructure will be introduced when required by actual application features.
 
+## Backend Setup
+
+The Django backend lives in `backend/` and uses PostgreSQL as its persistent database.
+
+Database connection settings are supplied through environment variables in `backend/.env` (ignored by git) or the deployment environment. See `backend/.env.example` for the complete variable list; never commit real credentials.
+
+- `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` configure the individual PostgreSQL connection values.
+- `DATABASE_URL`, when set, overrides the individual `DB_*` values with a PostgreSQL connection URL.
+
+Django migrations use the standard workflow from the `backend/` directory with the project virtual environment:
+
+```bash
+python manage.py check
+python manage.py check --database default
+python manage.py makemigrations --check --dry-run
+python manage.py migrate
+python manage.py showmigrations
+python manage.py migrate --plan
+```
+
+When models change in later units, run `python manage.py makemigrations`, review the generated migration files, and apply them with `python manage.py migrate`.
+
 ## Platform
 
 AUREN initially targets Android devices.

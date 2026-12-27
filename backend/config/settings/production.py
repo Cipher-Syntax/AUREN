@@ -8,6 +8,8 @@ from .base import *  # noqa: F401,F403
 
 DEBUG = False
 
+CORS_ALLOW_ALL_ORIGINS = False
+
 if not SECRET_KEY:
     raise ImproperlyConfigured('SECRET_KEY must be set in production.')
 
