@@ -50,6 +50,7 @@ INSTALLED_APPS = [
 
     # LOCAL APPS
     'apps.accounts.apps.AccountsConfig',
+    'apps.ai_engine.apps.AiEngineConfig',
     'apps.conversations.apps.ConversationsConfig',
     'apps.devices.apps.DevicesConfig',
     'apps.tools.apps.ToolsConfig',
@@ -191,3 +192,12 @@ CORS_ALLOW_CREDENTIALS = config('CORS_ALLOW_CREDENTIALS', default=True, cast=boo
 
 BACKEND_URL = config('BACKEND_URL')
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
+
+
+# AI provider (OpenRouter Responses API)
+AI_PROVIDER = config('AI_PROVIDER', default='')
+AI_API_KEY = config('AI_API_KEY', default='')
+AI_MODEL = config('AI_MODEL', default='')
+AI_BASE_URL = config('AI_BASE_URL', default='https://openrouter.ai/api/v1')
+AI_TIMEOUT_SECONDS = config('AI_TIMEOUT_SECONDS', default=30.0, cast=float)
+AI_MAX_RETRIES = config('AI_MAX_RETRIES', default=0, cast=int)
