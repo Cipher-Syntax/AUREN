@@ -155,6 +155,23 @@ Registration request body accepts `username` (required), `password` (required), 
 
 Success responses follow `{"success": true, "data": {...}, "message": "..."}`. Error responses follow `{"success": false, "error": {"code": "...", "message": "..."}}`. User objects never include password hashes, and logout requires `Authorization: Bearer <access-token>` plus the user's own refresh token.
 
+### Device API
+
+Device endpoints require a valid Bearer access token and are scoped to the authenticated owner. All endpoints are under `/api/v1/devices/` and use the standard AUREN response envelopes.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/v1/devices/` | List the authenticated user's devices |
+| POST | `/api/v1/devices/register/` | Register a device or idempotently update the owner's existing device |
+| GET | `/api/v1/devices/{id}/` | Retrieve an owned device |
+| PATCH | `/api/v1/devices/{id}/` | Update owned device metadata or status |
+| GET | `/api/v1/devices/{id}/capabilities/` | Retrieve the device's registered capabilities |
+| POST | `/api/v1/devices/{id}/capabilities/` | Atomically replace the device's reported capabilities |
+
+Device registration accepts `device_identifier` (required, globally unique) and `name` (required), plus optional `manufacturer`, `model`, `android_version`, `app_version`, `status` (`active`, `inactive`, or `offline`), and `capabilities`. Re-registering the same `device_identifier` for its current owner updates that device; an identifier owned by another user returns HTTP `409` with code `DEVICE_IDENTIFIER_CONFLICT`.
+
+Each capability accepts `action` (required), `supported` (required boolean), `execution_mode` (`normal`, `root`, or `both`), and optional JSON-object `details`. Capability replacement replaces the complete set; an empty list clears it. Requests to another user's device or capabilities return HTTP `404`.
+
 ## Platform
 
 AUREN initially targets Android devices.
