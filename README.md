@@ -140,6 +140,21 @@ python manage.py migrate --plan
 
 When models change in later units, run `python manage.py makemigrations`, review the generated migration files, and apply them with `python manage.py migrate`.
 
+### Authentication API
+
+Authentication uses Django's built-in `User` model and SimpleJWT tokens with refresh-token rotation and blacklist-after-rotation. All endpoints are under `/api/v1/auth/` and use the standard AUREN response envelopes.
+
+| Method | Endpoint | Authentication | Purpose |
+|---|---|---|---|
+| POST | `/api/v1/auth/register/` | Public | Create an account and return user data plus access/refresh tokens |
+| POST | `/api/v1/auth/login/` | Public | Authenticate and return user data plus access/refresh tokens |
+| POST | `/api/v1/auth/refresh/` | Public | Rotate a refresh token and return a new access/refresh pair |
+| POST | `/api/v1/auth/logout/` | Bearer access token | Blacklist the authenticated user's refresh token |
+
+Registration request body accepts `username` (required), `password` (required), and optional `email`. Login accepts `username` and `password`. Refresh and logout accept `refresh`.
+
+Success responses follow `{"success": true, "data": {...}, "message": "..."}`. Error responses follow `{"success": false, "error": {"code": "...", "message": "..."}}`. User objects never include password hashes, and logout requires `Authorization: Bearer <access-token>` plus the user's own refresh token.
+
 ## Platform
 
 AUREN initially targets Android devices.

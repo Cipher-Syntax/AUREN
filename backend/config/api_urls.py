@@ -1,3 +1,7 @@
 """Versioned API routes for AUREN, mounted under /api/v1/."""
 
-urlpatterns = []
+from django.urls import include, path
+
+urlpatterns = [
+    path('auth/', include('apps.accounts.urls')),
+]
