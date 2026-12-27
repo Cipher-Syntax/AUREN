@@ -189,6 +189,36 @@ Conversation representations contain only `id`, `title`, `created_at`, and `upda
 
 Message creation accepts required nonblank `content` (stored as supplied) and optionally `role: "user"`; any other role is rejected, and public clients cannot create `assistant` or `system` messages. Creating a message refreshes the parent conversation's `updated_at`. Unknown fields are rejected with HTTP `400`. Another user's or nonexistent conversation returns HTTP `404`.
 
+### Tool Registry (Internal)
+
+The backend tool registry is application-managed and internal-only. Unit 06 adds no HTTP endpoints, serializers, views, or API routes for tools. Tool definitions are stored in PostgreSQL as `ToolDefinition` rows and seeded with the 10 predefined AUREN device actions through a reviewed data migration; there is no public write or editing API.
+
+Internal services in `apps.tools.services` provide:
+
+- `list_tools()` — returns all registered tool definitions ordered by `name` ascending. Each representation contains only `name`, `description`, `input_schema`, `required_capabilities`, `permission_requirements`, `requires_confirmation`, and `expected_result`.
+- `validate_tool_request(user, tool_name, arguments, device=None)` — validates an authenticated user, exact tool existence, strict arguments, and optional owned-device authorization/availability. It returns normalized arguments and metadata for later orchestration; it does not execute device actions.
+
+Validation failures raise typed `ToolRegistryError` subclasses with stable codes: `AUTHENTICATION_REQUIRED`, `TOOL_NOT_FOUND`, `INVALID_ARGUMENTS`, `PERMISSION_DENIED`, and `CAPABILITY_UNAVAILABLE`.
+
+Argument schemas are strict JSON-object schemas: unknown tool names and unexpected arguments are rejected, missing required arguments are rejected, types are never coerced (for example, booleans are not accepted as integers), and optional schema defaults are applied to the normalized result without mutating the caller's input.
+
+When a device is supplied, it must be owned by the authenticated user; ownership is checked before capability checks. Every required capability must have a matching `DeviceCapability` row for that device with `supported=True`. Capability `execution_mode` values (`normal`, `root`, or `both`) and `details` are returned as metadata for native enforcement; the backend does not grant Android permissions or root access.
+
+| Tool | Purpose | Arguments | Required capability | Permission requirement | Confirmation |
+|---|---|---|---|---|---|
+| `app.open` | Open an installed application | `package_name` (Android package pattern, max 255 chars) | `app.open` | `app_visibility` | No |
+| `settings.open` | Open a supported Android settings page | `section` (`wifi`, `bluetooth`, `sound`, `display`, `battery`, `apps`, `location`, `security`, `accessibility`, `device_info`) | `settings.open` | `system_settings` | No |
+| `wifi.set` | Request a supported Wi-Fi operation | `enabled` (boolean) | `wifi.set` | `wifi_control` | Yes |
+| `mobile_data.set` | Request a supported mobile-data operation | `enabled` (boolean) | `mobile_data.set` | `mobile_data_control` | Yes |
+| `bluetooth.set` | Request a supported Bluetooth operation | `enabled` (boolean) | `bluetooth.set` | `bluetooth_control` | Yes |
+| `volume.set` | Adjust device volume | `level` (integer, 0–100) | `volume.set` | `audio_control` | No |
+| `brightness.set` | Adjust screen brightness | `level` (integer, 0–100) | `brightness.set` | `brightness_control` | No |
+| `flashlight.set` | Enable or disable the flashlight | `enabled` (boolean) | `flashlight.set` | `camera` | No |
+| `device.info` | Retrieve supported device information | `{}` only | `device.info` | None | No |
+| `assistant.stop` | Stop or pause assistant operation | Optional `mode` (`stop` or `pause`, default `stop`) | None | None | No |
+
+Confirmation metadata is exposed by the registry, but confirmation persistence and approval flows belong to later units. Actual device execution results use the standard `{success, action, message, error_code, data}` contract.
+
 ## Platform
 
 AUREN initially targets Android devices.
