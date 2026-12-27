@@ -50,6 +50,7 @@ INSTALLED_APPS = [
 
     # LOCAL APPS
     'apps.accounts.apps.AccountsConfig',
+    'apps.devices.apps.DevicesConfig',
 ]
 
 MIDDLEWARE = [
