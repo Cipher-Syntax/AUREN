@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'apps.accounts.apps.AccountsConfig',
     'apps.conversations.apps.ConversationsConfig',
     'apps.devices.apps.DevicesConfig',
+    'apps.tools.apps.ToolsConfig',
 ]
 
 MIDDLEWARE = [
