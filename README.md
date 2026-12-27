@@ -219,6 +219,39 @@ When a device is supplied, it must be owned by the authenticated user; ownership
 
 Confirmation metadata is exposed by the registry, but confirmation persistence and approval flows belong to later units. Actual device execution results use the standard `{success, action, message, error_code, data}` contract.
 
+### AI Provider (Internal)
+
+Unit 07 adds the provider-independent `AIProvider` interface and an OpenRouter integration behind it in `apps.ai_engine`, using the official `openai` Python SDK as an OpenAI-compatible client (`openai==3.76.1`). Requests target OpenRouter's Responses API at `https://openrouter.ai/api/v1/responses`. The internal contract accepts normalized text-chat messages (`system`, `user`, and `assistant`) with optional `temperature` and `max_output_tokens`, and returns normalized text content, model, `completed` finish reason, and token usage. Tool definitions, conversation orchestration, prompt management, and message persistence remain future work.
+
+Provider settings are supplied through environment variables in `backend/.env` (ignored by git) or the deployment environment. See `backend/.env.example` for the variable list; never commit real credentials.
+
+- `AI_PROVIDER` — must be `openrouter` for the implemented provider.
+- `AI_API_KEY` — required OpenRouter API key; never logged or returned.
+- `AI_MODEL` — required OpenRouter model identifier. The configured default is `nvidia/nemotron-3.5-lightning:free`, a free-tier Nemotron model on OpenRouter.
+- `AI_BASE_URL` — OpenRouter API base URL; defaults to `https://openrouter.ai/api/v1`.
+- `AI_TIMEOUT_SECONDS` — request timeout in seconds (default `30.0`).
+- `AI_MAX_RETRIES` — official SDK retry count (default `0`; automatic retries are disabled by default).
+
+OpenRouter's free-tier models have no per-token cost when served by a free endpoint, but rate limits, availability, and data-handling policies are controlled by OpenRouter and can change. A free key and model are sufficient for local smoke testing, but production reliability is not guaranteed.
+
+Settings are validated when the provider is constructed, so Django checks, migrations, and default automated tests do not require local AI credentials. `apps.ai_engine.providers.configured_provider.get_configured_provider()` builds the configured `OpenRouterProvider`, and OpenAI-compatible SDK usage is confined to the configured provider module. Provider failures raise typed `AIEngineError` subclasses with stable codes: `AI_PROVIDER_NOT_CONFIGURED`, `INVALID_AI_REQUEST`, `AI_PROVIDER_ERROR`, `NETWORK_UNAVAILABLE`, and `OPERATION_TIMEOUT`.
+
+Unit 07 adds no HTTP endpoints, serializers, views, or API routes for AI providers or assistant commands. Provider configuration and smoke testing are internal-only.
+
+After setting `AI_API_KEY` in `backend/.env` (with `AI_PROVIDER=openrouter` and `AI_MODEL` configured), a manual smoke test can be run from `backend/`:
+
+```bash
+python manage.py ai_provider_smoke --message "Hello from AUREN"
+```
+
+The command sends one user message through the configured provider, writes only the normalized response text to stdout, and exits non-zero with a safe `CommandError` message on failure. It does not persist conversations or messages.
+
+Automated provider tests use injected or mocked clients and make no live network calls by default. An optional live provider test is skipped unless explicitly enabled with local credentials:
+
+```bash
+RUN_AI_PROVIDER_LIVE_TESTS=1 python manage.py test apps.ai_engine
+```
+
 ## Platform
 
 AUREN initially targets Android devices.
