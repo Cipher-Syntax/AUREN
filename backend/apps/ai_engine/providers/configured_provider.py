@@ -1,6 +1,7 @@
 """Configured OpenRouter provider implementation."""
 
 from collections.abc import Mapping
+import json
 import math
 from urllib.parse import urlparse
 
@@ -15,7 +16,7 @@ from apps.ai_engine.exceptions import (
     InvalidAIRequestError,
 )
 from apps.ai_engine.providers.base import AIProvider
-from apps.ai_engine.schemas import AIRequest, AIResponse, AIUsage
+from apps.ai_engine.schemas import AIRequest, AIResponse, AIToolCall, AIUsage
 
 DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
 
@@ -110,6 +111,61 @@ def _normalize_usage(usage):
     )
 
 
+def _get_item_value(item, field_name):
+    if isinstance(item, Mapping):
+        return item.get(field_name)
+    return getattr(item, field_name, None)
+
+
+def _normalize_tool_calls(response):
+    output = getattr(response, 'output', None)
+    if output is None:
+        return ()
+    if not isinstance(output, (list, tuple)):
+        raise AIProviderError(
+            'The AI provider returned an invalid response.'
+        )
+
+    tool_calls = []
+    for item in output:
+        if _get_item_value(item, 'type') != 'function_call':
+            continue
+
+        call_id = _get_item_value(item, 'call_id')
+        name = _get_item_value(item, 'name')
+        raw_arguments = _get_item_value(item, 'arguments')
+        if not isinstance(call_id, str) or not call_id.strip():
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            )
+        if not isinstance(name, str) or not name.strip():
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            )
+        if not isinstance(raw_arguments, str):
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            )
+        try:
+            arguments = json.loads(raw_arguments)
+        except (TypeError, ValueError) as exc:
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            ) from exc
+        if not isinstance(arguments, dict):
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            )
+        tool_calls.append(
+            AIToolCall(
+                call_id=call_id,
+                name=name,
+                arguments=arguments,
+            )
+        )
+    return tuple(tool_calls)
+
+
 def _normalize_response(response):
     if response is None:
         raise AIProviderError('The AI provider returned an invalid response.')
@@ -120,8 +176,20 @@ def _normalize_response(response):
                 'The AI provider did not return a completed response.'
             )
 
-        content = getattr(response, 'output_text', None)
-        if not isinstance(content, str) or not content.strip():
+        raw_content = getattr(response, 'output_text', None)
+        if raw_content is None:
+            content = ''
+        elif not isinstance(raw_content, str):
+            raise AIProviderError(
+                'The AI provider returned an invalid response.'
+            )
+        elif not raw_content.strip():
+            content = ''
+        else:
+            content = raw_content
+
+        tool_calls = _normalize_tool_calls(response)
+        if not content and not tool_calls:
             raise AIProviderError(
                 'The AI provider returned an empty response.'
             )
@@ -145,6 +213,7 @@ def _normalize_response(response):
         model=model,
         finish_reason='completed',
         usage=usage,
+        tool_calls=tool_calls,
     )
 
 
@@ -198,6 +267,18 @@ class OpenRouterProvider(AIProvider):
             request_kwargs['temperature'] = request.temperature
         if request.max_output_tokens is not None:
             request_kwargs['max_output_tokens'] = request.max_output_tokens
+        if request.tools:
+            request_kwargs['tools'] = [
+                {
+                    'type': 'function',
+                    'name': tool.name,
+                    'description': tool.description,
+                    'parameters': tool.input_schema,
+                }
+                for tool in request.tools
+            ]
+        if request.tool_choice is not None:
+            request_kwargs['tool_choice'] = request.tool_choice
 
         try:
             response = self.client.responses.create(**request_kwargs)

@@ -1,5 +1,7 @@
 """Normalized provider-independent AI request and response schemas."""
 
+from collections.abc import Mapping
+import copy
 from dataclasses import dataclass
 import math
 
@@ -27,12 +29,73 @@ class AIMessage:
 
 
 @dataclass(frozen=True)
+class AIToolDefinition:
+    """A normalized tool definition exposed to an AI provider."""
+
+    name: str
+    description: str
+    input_schema: dict
+
+    def __post_init__(self):
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise InvalidAIRequestError(
+                'Tool name must be a nonblank string.'
+            )
+        if not isinstance(self.description, str) or not self.description.strip():
+            raise InvalidAIRequestError(
+                'Tool description must be a nonblank string.'
+            )
+        if (
+            not isinstance(self.input_schema, Mapping)
+            or self.input_schema.get('type') != 'object'
+        ):
+            raise InvalidAIRequestError(
+                'Tool input schema must be a JSON object schema.'
+            )
+        object.__setattr__(
+            self,
+            'input_schema',
+            copy.deepcopy(dict(self.input_schema)),
+        )
+
+
+@dataclass(frozen=True)
+class AIToolCall:
+    """A normalized structured tool call returned by an AI provider."""
+
+    call_id: str
+    name: str
+    arguments: dict
+
+    def __post_init__(self):
+        if not isinstance(self.call_id, str) or not self.call_id.strip():
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            )
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            )
+        if not isinstance(self.arguments, Mapping):
+            raise AIProviderError(
+                'The AI provider returned an invalid tool call.'
+            )
+        object.__setattr__(
+            self,
+            'arguments',
+            copy.deepcopy(dict(self.arguments)),
+        )
+
+
+@dataclass(frozen=True)
 class AIRequest:
     """A normalized provider request containing ordered text messages."""
 
     messages: tuple[AIMessage, ...]
     temperature: float | None = None
     max_output_tokens: int | None = None
+    tools: tuple[AIToolDefinition, ...] = ()
+    tool_choice: str | None = None
 
     def __post_init__(self):
         if not isinstance(self.messages, (list, tuple)):
@@ -49,6 +112,30 @@ class AIRequest:
                 )
 
         object.__setattr__(self, 'messages', tuple(self.messages))
+
+        if not isinstance(self.tools, (list, tuple)):
+            raise InvalidAIRequestError(
+                'Tools must be a list or tuple of AIToolDefinition objects.'
+            )
+        for tool in self.tools:
+            if not isinstance(tool, AIToolDefinition):
+                raise InvalidAIRequestError(
+                    'Tools must contain only AIToolDefinition objects.'
+                )
+        tool_names = [tool.name for tool in self.tools]
+        if len(tool_names) != len(set(tool_names)):
+            raise InvalidAIRequestError('Tool names must be unique.')
+        object.__setattr__(self, 'tools', tuple(self.tools))
+
+        if self.tool_choice is not None:
+            if self.tool_choice != 'auto':
+                raise InvalidAIRequestError(
+                    "tool_choice must be 'auto' or None."
+                )
+            if not self.tools:
+                raise InvalidAIRequestError(
+                    'tool_choice requires at least one tool.'
+                )
 
         if self.temperature is not None:
             if isinstance(self.temperature, bool) or not isinstance(
@@ -100,9 +187,26 @@ class AIUsage:
 
 @dataclass(frozen=True)
 class AIResponse:
-    """A normalized AI provider response containing generated text."""
+    """A normalized AI provider response containing generated text and tool calls."""
 
     content: str
     model: str
     finish_reason: str
     usage: AIUsage
+    tool_calls: tuple[AIToolCall, ...] = ()
+
+    def __post_init__(self):
+        if not isinstance(self.content, str):
+            raise AIProviderError(
+                'The AI provider returned an invalid response.'
+            )
+        if not isinstance(self.tool_calls, (list, tuple)):
+            raise AIProviderError(
+                'The AI provider returned invalid tool calls.'
+            )
+        for tool_call in self.tool_calls:
+            if not isinstance(tool_call, AIToolCall):
+                raise AIProviderError(
+                    'The AI provider returned invalid tool calls.'
+                )
+        object.__setattr__(self, 'tool_calls', tuple(self.tool_calls))

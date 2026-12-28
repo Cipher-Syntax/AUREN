@@ -221,7 +221,7 @@ Confirmation metadata is exposed by the registry, but confirmation persistence a
 
 ### AI Provider (Internal)
 
-Unit 07 adds the provider-independent `AIProvider` interface and an OpenRouter integration behind it in `apps.ai_engine`, using the official `openai` Python SDK as an OpenAI-compatible client (`openai==3.76.1`). Requests target OpenRouter's Responses API at `https://openrouter.ai/api/v1/responses`. The internal contract accepts normalized text-chat messages (`system`, `user`, and `assistant`) with optional `temperature` and `max_output_tokens`, and returns normalized text content, model, `completed` finish reason, and token usage. Tool definitions, conversation orchestration, prompt management, and message persistence remain future work.
+Unit 07 adds the provider-independent `AIProvider` interface and an OpenRouter integration behind it in `apps.ai_engine`, using the official `openai` Python SDK as an OpenAI-compatible client (`openai==3.76.1`). Requests target OpenRouter's Responses API at `https://openrouter.ai/api/v1/responses`. The internal contract accepts normalized text-chat messages (`system`, `user`, and `assistant`) with optional `temperature`, `max_output_tokens`, normalized tool definitions, and `tool_choice`, and returns normalized text content, model, `completed` finish reason, token usage, and structured tool calls. Conversation orchestration, prompt management, and message persistence are added in Unit 08; normalized tool definitions and structured tool calling are added in Unit 09.
 
 Provider settings are supplied through environment variables in `backend/.env` (ignored by git) or the deployment environment. See `backend/.env.example` for the variable list; never commit real credentials.
 
@@ -231,12 +231,13 @@ Provider settings are supplied through environment variables in `backend/.env` (
 - `AI_BASE_URL` — OpenRouter API base URL; defaults to `https://openrouter.ai/api/v1`.
 - `AI_TIMEOUT_SECONDS` — request timeout in seconds (default `30.0`).
 - `AI_MAX_RETRIES` — official SDK retry count (default `0`; automatic retries are disabled by default).
+- `AI_CONTEXT_MAX_MESSAGES` — maximum number of recent `user`/`assistant` messages included in each orchestrated provider request (default `20`; must be a strictly positive integer).
 
 OpenRouter's free-tier models have no per-token cost when served by a free endpoint, but rate limits, availability, and data-handling policies are controlled by OpenRouter and can change. A free key and model are sufficient for local smoke testing, but production reliability is not guaranteed.
 
 Settings are validated when the provider is constructed, so Django checks, migrations, and default automated tests do not require local AI credentials. `apps.ai_engine.providers.configured_provider.get_configured_provider()` builds the configured `OpenRouterProvider`, and OpenAI-compatible SDK usage is confined to the configured provider module. Provider failures raise typed `AIEngineError` subclasses with stable codes: `AI_PROVIDER_NOT_CONFIGURED`, `INVALID_AI_REQUEST`, `AI_PROVIDER_ERROR`, `NETWORK_UNAVAILABLE`, and `OPERATION_TIMEOUT`.
 
-Unit 07 adds no HTTP endpoints, serializers, views, or API routes for AI providers or assistant commands. Provider configuration and smoke testing are internal-only.
+Unit 07 itself adds no HTTP endpoints, serializers, views, or API routes for AI providers or assistant commands. Provider configuration and smoke testing are internal-only; Unit 08 adds the assistant command endpoint below.
 
 After setting `AI_API_KEY` in `backend/.env` (with `AI_PROVIDER=openrouter` and `AI_MODEL` configured), a manual smoke test can be run from `backend/`:
 
@@ -251,6 +252,32 @@ Automated provider tests use injected or mocked clients and make no live network
 ```bash
 RUN_AI_PROVIDER_LIVE_TESTS=1 python manage.py test apps.ai_engine
 ```
+
+### Assistant Command API
+
+Unit 08 adds conversation orchestration on top of the Unit 05 conversation persistence and Unit 07 provider abstraction, and Unit 09 adds structured AI tool calling on top of the Unit 04 device model and Unit 06 tool registry. The only assistant endpoint is authenticated `POST /api/v1/assistant/command/`; no confirmation, settings, or history endpoints are added.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/v1/assistant/command/` | Generate and persist an AI response and validated tool requests for an authenticated user command |
+
+Request body accepts:
+
+- `message` (required string) — nonblank user command; stored and sent as supplied without trimming.
+- `conversation_id` (optional positive integer) — an existing conversation owned by the authenticated user. When omitted, a new owned conversation with an empty title is created automatically.
+- `device_id` (optional positive integer) — an existing device owned by the authenticated user. It is required when a returned tool declares required capabilities; tools with no required capabilities may validate without a device.
+
+Unknown fields, blank/non-string messages, and invalid `conversation_id`/`device_id` values return HTTP `400` with the standard `VALIDATION_ERROR` envelope and persist nothing. Another user's or nonexistent conversation or supplied device returns HTTP `404` (`NOT_FOUND`) and persists nothing.
+
+On success the endpoint returns HTTP `201 Created` with the standard success envelope and message `Assistant response generated successfully.` The `data` object contains exactly `conversation`, `user_message`, `assistant_message`, and `tool_requests` using the existing conversation/message representations. `assistant_message` is `null` when the provider returned no nonblank text (for example, a tool-call-only response). `tool_requests` is always a list and contains validated execution requests with exactly `tool_call_id`, `type`, normalized `arguments`, `device_id`, and `requires_confirmation`. Provider model, finish reason, token usage, raw provider objects, registry metadata, capability details, and confirmation records are not exposed.
+
+Orchestration lives in `apps.ai_engine.orchestrator` and uses only the provider-independent `AIProvider` interface and normalized `AIMessage`/`AIRequest`/`AIResponse`/`AIToolDefinition`/`AIToolCall` contracts. Every provider request starts with the static `AUREN_SYSTEM_PROMPT` from `apps.ai_engine.prompts`, followed by the newest `AI_CONTEXT_MAX_MESSAGES` persisted `user`/`assistant` messages for the target conversation in chronological order; stored `system` messages are excluded from history. `AI_CONTEXT_MAX_MESSAGES` defaults to `20` and must be a strictly positive integer; invalid values produce a safe `AI_ENGINE_ERROR` response.
+
+Registered tools are exposed to the provider with only `name`, `description`, and `input_schema`, and `tool_choice='auto'` is sent when tools exist. Returned tool calls are parsed in order and validated through `apps.tools.services.validate_tool_request` for exact tool name, strict arguments/defaults, owned-device authorization, and required capabilities. If any tool call is invalid, the whole command is rejected and no assistant message is persisted. A tool requiring device capabilities without an owned `device_id` returns HTTP `404` (`NOT_FOUND`). Tool errors map to safe envelopes: `TOOL_NOT_FOUND`/`INVALID_ARGUMENTS` → `400`, `PERMISSION_DENIED` → `403`, `CAPABILITY_UNAVAILABLE` → `422`, `AUTHENTICATION_REQUIRED` → `401`, and base `TOOL_ERROR` → `500`; malformed provider tool calls map to `502` (`AI_PROVIDER_ERROR`).
+
+The user message is persisted before the provider is resolved or called. If provider configuration, the provider call, or tool validation fails, the user message (and a newly created conversation when `conversation_id` was omitted) remains persisted, no assistant message is saved, no automatic retry occurs, and a safe error envelope is returned. `AIEngineError` codes map to HTTP statuses as follows: `AI_PROVIDER_NOT_CONFIGURED` → `503`, `INVALID_AI_REQUEST` → `400`, `AI_PROVIDER_ERROR` → `502`, `NETWORK_UNAVAILABLE` → `503`, `OPERATION_TIMEOUT` → `504`, and base `AI_ENGINE_ERROR` → `500`.
+
+Unit 09 adds no device execution, confirmation persistence or approval, `/assistant/confirm/` or other new assistant endpoints, tools HTTP endpoints, streaming, background jobs, models, migrations, or new dependencies. Confirmation records/approval remain Unit 27 work, and native execution integration remains Unit 28 work.
 
 ## Platform
 
