@@ -41,6 +41,7 @@ class AssistantCommandSerializer(StrictInputSerializerMixin, serializers.Seriali
 
     message = StrictCharField(trim_whitespace=False)
     conversation_id = StrictIntegerField(min_value=1, required=False)
+    device_id = StrictIntegerField(min_value=1, required=False)
 
     def validate_message(self, value):
         if not value.strip():
