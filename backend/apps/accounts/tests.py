@@ -1,8 +1,11 @@
 """API tests for AUREN user authentication."""
 
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import AccessToken
 
 User = get_user_model()
 
@@ -56,20 +59,26 @@ class AuthenticationAPITests(APITestCase):
         )
 
         self.assert_success_envelope(response, status.HTTP_201_CREATED)
+        self.assertEqual(set(response.data['data'].keys()), {'user', 'tokens'})
         user_data = response.data['data']['user']
         self.assertEqual(set(user_data.keys()), {'id', 'username', 'email'})
         self.assertEqual(user_data['username'], 'auren-user')
         self.assertEqual(user_data['email'], 'user@example.com')
-        self.assertNotIn('password', response.data['data']['user'])
+        self.assertNotIn('password', response.data['data'])
+        self.assertNotIn('password', user_data)
 
         tokens = response.data['data']['tokens']
         self.assertEqual(set(tokens.keys()), {'access', 'refresh'})
         self.assertTrue(tokens['access'])
         self.assertTrue(tokens['refresh'])
+        self.assertNotIn(tokens['access'], str(user_data))
+        self.assertNotIn(tokens['refresh'], str(user_data))
 
         user = User.objects.get(username='auren-user')
         self.assertTrue(user.check_password(self.password))
         self.assertNotEqual(user.password, self.password)
+        self.assertNotIn(self.password, str(response.data))
+        self.assertNotIn(user.password, str(response.data))
 
     def test_register_allows_blank_email(self):
         response = self.client.post(
@@ -121,10 +130,20 @@ class AuthenticationAPITests(APITestCase):
         response = self.login()
 
         self.assert_success_envelope(response, status.HTTP_200_OK)
-        self.assertEqual(response.data['data']['user']['username'], 'auren-user')
+        self.assertEqual(set(response.data['data'].keys()), {'user', 'tokens'})
+        user_data = response.data['data']['user']
+        self.assertEqual(set(user_data.keys()), {'id', 'username', 'email'})
+        self.assertEqual(user_data['username'], 'auren-user')
         tokens = response.data['data']['tokens']
+        self.assertEqual(set(tokens.keys()), {'access', 'refresh'})
         self.assertTrue(tokens['access'])
         self.assertTrue(tokens['refresh'])
+        self.assertNotIn(tokens['access'], str(user_data))
+        self.assertNotIn(tokens['refresh'], str(user_data))
+        user = User.objects.get(username='auren-user')
+        self.assertNotIn(self.password, str(response.data))
+        self.assertNotIn(user.password, str(response.data))
+        self.assertNotIn('password', response.data['data'])
 
     def test_login_invalid_credentials_returns_generic_error(self):
         self.create_user()
@@ -135,6 +154,16 @@ class AuthenticationAPITests(APITestCase):
         self.assert_error_envelope(wrong_password, status.HTTP_401_UNAUTHORIZED)
         self.assert_error_envelope(unknown_user, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(wrong_password.data['error'], unknown_user.data['error'])
+        self.assertEqual(
+            wrong_password.data['error']['code'],
+            'AUTHENTICATION_REQUIRED',
+        )
+        self.assertEqual(
+            wrong_password.data['error']['message'],
+            'Invalid username or password.',
+        )
+        self.assertNotIn('Wrong-Passw0rd!', str(wrong_password.data))
+        self.assertNotIn('Wrong-Passw0rd!', wrong_password.content.decode())
 
     def test_login_rejects_inactive_user(self):
         self.create_user(is_active=False)
@@ -155,10 +184,13 @@ class AuthenticationAPITests(APITestCase):
         )
 
         self.assert_success_envelope(refresh_response, status.HTTP_200_OK)
+        self.assertEqual(set(refresh_response.data['data'].keys()), {'tokens'})
         tokens = refresh_response.data['data']['tokens']
+        self.assertEqual(set(tokens.keys()), {'access', 'refresh'})
         self.assertTrue(tokens['access'])
         self.assertTrue(tokens['refresh'])
         self.assertNotEqual(tokens['refresh'], old_refresh)
+        self.assertNotIn('password', str(refresh_response.data))
 
         old_response = self.client.post(
             REFRESH_URL,
@@ -231,6 +263,65 @@ class AuthenticationAPITests(APITestCase):
 
         self.assert_error_envelope(response, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['error']['code'], 'VALIDATION_ERROR')
+
+    def test_logout_rejects_expired_malformed_and_wrong_type_access_tokens(self):
+        user = self.create_user()
+        tokens = self.login().data['data']['tokens']
+        expired_access = AccessToken.for_user(user)
+        expired_access.set_exp(lifetime=-timedelta(seconds=1))
+        expired_token = str(expired_access)
+        cases = [
+            ('expired', f'Bearer {expired_token}', expired_token),
+            (
+                'malformed',
+                'Bearer not-a-valid-access-token',
+                'not-a-valid-access-token',
+            ),
+            (
+                'refresh-as-access',
+                f"Bearer {tokens['refresh']}",
+                tokens['refresh'],
+            ),
+        ]
+
+        for label, header, token in cases:
+            with self.subTest(case=label):
+                self.client.credentials(HTTP_AUTHORIZATION=header)
+                response = self.client.post(
+                    LOGOUT_URL,
+                    {'refresh': tokens['refresh']},
+                    format='json',
+                )
+
+                self.assert_error_envelope(
+                    response,
+                    status.HTTP_401_UNAUTHORIZED,
+                )
+                self.assertEqual(
+                    response.data['error']['code'],
+                    'AUTHENTICATION_REQUIRED',
+                )
+                self.assertNotIn(token, response.content.decode())
+
+    def test_inactive_user_access_token_is_rejected(self):
+        user = self.create_user()
+        tokens = self.login().data['data']['tokens']
+        user.is_active = False
+        user.save(update_fields=['is_active'])
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+
+        response = self.client.post(
+            LOGOUT_URL,
+            {'refresh': tokens['refresh']},
+            format='json',
+        )
+
+        self.assert_error_envelope(response, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(
+            response.data['error']['code'],
+            'AUTHENTICATION_REQUIRED',
+        )
+        self.assertNotIn(tokens['access'], response.content.decode())
 
     def test_logout_rejects_another_users_refresh_token(self):
         self.create_user()

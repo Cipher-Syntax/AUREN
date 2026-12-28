@@ -14,6 +14,10 @@ User = get_user_model()
 
 CONVERSATIONS_URL = '/api/v1/conversations/'
 
+CONVERSATION_FIELDS = {'id', 'title', 'created_at', 'updated_at'}
+MESSAGE_FIELDS = {'id', 'role', 'content', 'created_at', 'updated_at'}
+FORBIDDEN_FIELDS = ('owner', 'user', 'password', 'token')
+
 
 def detail_url(conversation_id):
     return f'/api/v1/conversations/{conversation_id}/'
@@ -63,6 +67,16 @@ class ConversationAPITests(APITestCase):
         self.assertEqual(set(response.data.keys()), {'success', 'error'})
         self.assertEqual(set(response.data['error'].keys()), {'code', 'message'})
 
+    def assert_conversation_fields(self, conversation_data):
+        self.assertEqual(set(conversation_data.keys()), CONVERSATION_FIELDS)
+        for field in FORBIDDEN_FIELDS:
+            self.assertNotIn(field, conversation_data)
+
+    def assert_message_fields(self, message_data):
+        self.assertEqual(set(message_data.keys()), MESSAGE_FIELDS)
+        for field in FORBIDDEN_FIELDS:
+            self.assertNotIn(field, message_data)
+
     def test_all_endpoints_require_authentication(self):
         calls = [
             ('get', CONVERSATIONS_URL),
@@ -92,10 +106,7 @@ class ConversationAPITests(APITestCase):
         self.assert_success_envelope(response, status.HTTP_201_CREATED)
         self.assertEqual(set(response.data['data'].keys()), {'conversation'})
         conversation_data = response.data['data']['conversation']
-        self.assertEqual(
-            set(conversation_data.keys()),
-            {'id', 'title', 'created_at', 'updated_at'},
-        )
+        self.assert_conversation_fields(conversation_data)
         self.assertEqual(conversation_data['title'], 'Evening plans')
         self.assertIsNotNone(conversation_data['created_at'])
         self.assertIsNotNone(conversation_data['updated_at'])
@@ -171,10 +182,7 @@ class ConversationAPITests(APITestCase):
             [newer.id, tie_second.id, tie_first.id, older.id],
         )
         for item in conversations:
-            self.assertEqual(
-                set(item.keys()),
-                {'id', 'title', 'created_at', 'updated_at'},
-            )
+            self.assert_conversation_fields(item)
 
     def test_list_conversations_returns_empty_list(self):
         self.authenticate()
@@ -195,12 +203,8 @@ class ConversationAPITests(APITestCase):
         own_response = self.client.get(detail_url(conversation.id))
         self.assert_success_envelope(own_response, status.HTTP_200_OK)
         data = own_response.data['data']['conversation']
+        self.assert_conversation_fields(data)
         self.assertEqual(data['id'], conversation.id)
-        self.assertEqual(
-            set(data.keys()),
-            {'id', 'title', 'created_at', 'updated_at'},
-        )
-        self.assertNotIn('owner', data)
 
         other_response = self.client.get(detail_url(other_conversation.id))
         self.assert_error_envelope(other_response, status.HTTP_404_NOT_FOUND)
@@ -275,10 +279,7 @@ class ConversationAPITests(APITestCase):
             [oldest.id, tie_later.id, tie_higher.id],
         )
         for item in messages:
-            self.assertEqual(
-                set(item.keys()),
-                {'id', 'role', 'content', 'created_at', 'updated_at'},
-            )
+            self.assert_message_fields(item)
 
     def test_post_message_creates_user_message_and_refreshes_conversation(self):
         conversation = self.create_conversation(title='Active conversation')
@@ -308,10 +309,7 @@ class ConversationAPITests(APITestCase):
         self.assert_success_envelope(response, status.HTTP_201_CREATED)
         self.assertEqual(set(response.data['data'].keys()), {'message'})
         message_data = response.data['data']['message']
-        self.assertEqual(
-            set(message_data.keys()),
-            {'id', 'role', 'content', 'created_at', 'updated_at'},
-        )
+        self.assert_message_fields(message_data)
         self.assertEqual(message_data['role'], 'user')
         self.assertEqual(
             message_data['content'],
@@ -343,6 +341,7 @@ class ConversationAPITests(APITestCase):
 
         self.assert_success_envelope(response, status.HTTP_201_CREATED)
         message_data = response.data['data']['message']
+        self.assert_message_fields(message_data)
         self.assertEqual(message_data['role'], 'user')
         self.assertEqual(message_data['content'], content)
         self.assertEqual(Message.objects.get(pk=message_data['id']).content, content)
@@ -401,6 +400,8 @@ class ConversationAPITests(APITestCase):
         response = self.client.get(messages_url(conversation.id))
 
         self.assert_success_envelope(response, status.HTTP_200_OK)
+        for item in response.data['data']['messages']:
+            self.assert_message_fields(item)
         self.assertEqual(
             [item['id'] for item in response.data['data']['messages']],
             [user_message.id, assistant_message.id, system_message.id],

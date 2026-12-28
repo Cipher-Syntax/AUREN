@@ -14,6 +14,22 @@ User = get_user_model()
 DEVICES_URL = '/api/v1/devices/'
 REGISTER_URL = '/api/v1/devices/register/'
 
+DEVICE_FIELDS = {
+    'id',
+    'device_identifier',
+    'name',
+    'manufacturer',
+    'model',
+    'android_version',
+    'app_version',
+    'status',
+    'last_seen_at',
+    'created_at',
+    'updated_at',
+}
+CAPABILITY_FIELDS = {'action', 'supported', 'execution_mode', 'details'}
+FORBIDDEN_FIELDS = ('owner', 'user', 'password', 'token')
+
 
 def detail_url(device_id):
     return f'/api/v1/devices/{device_id}/'
@@ -56,6 +72,17 @@ class DeviceAPITests(APITestCase):
         self.assertFalse(response.data['success'])
         self.assertEqual(set(response.data.keys()), {'success', 'error'})
         self.assertEqual(set(response.data['error'].keys()), {'code', 'message'})
+
+    def assert_device_fields(self, device_data):
+        self.assertEqual(set(device_data.keys()), DEVICE_FIELDS)
+        for field in FORBIDDEN_FIELDS:
+            self.assertNotIn(field, device_data)
+
+    def assert_capability_fields(self, capabilities):
+        for capability in capabilities:
+            self.assertEqual(set(capability.keys()), CAPABILITY_FIELDS)
+            for field in FORBIDDEN_FIELDS:
+                self.assertNotIn(field, capability)
 
     def capability_payload(self, action='flashlight.set', **overrides):
         capability = {
@@ -118,22 +145,7 @@ class DeviceAPITests(APITestCase):
         self.assertEqual(set(response.data['data'].keys()), {'device', 'capabilities'})
 
         device_data = response.data['data']['device']
-        self.assertEqual(
-            set(device_data.keys()),
-            {
-                'id',
-                'device_identifier',
-                'name',
-                'manufacturer',
-                'model',
-                'android_version',
-                'app_version',
-                'status',
-                'last_seen_at',
-                'created_at',
-                'updated_at',
-            },
-        )
+        self.assert_device_fields(device_data)
         self.assertEqual(device_data['device_identifier'], 'device-1')
         self.assertEqual(device_data['name'], 'Pixel 8')
         self.assertEqual(device_data['manufacturer'], 'Google')
@@ -141,6 +153,7 @@ class DeviceAPITests(APITestCase):
         self.assertIsNotNone(device_data['last_seen_at'])
 
         capabilities = response.data['data']['capabilities']
+        self.assert_capability_fields(capabilities)
         self.assertEqual([item['action'] for item in capabilities], ['flashlight.set', 'wifi.set'])
         self.assertEqual(
             capabilities[0]['details'],
@@ -161,6 +174,7 @@ class DeviceAPITests(APITestCase):
 
         self.assert_success_envelope(response, status.HTTP_201_CREATED)
         device_data = response.data['data']['device']
+        self.assert_device_fields(device_data)
         self.assertEqual(device_data['manufacturer'], '')
         self.assertEqual(device_data['model'], '')
         self.assertEqual(device_data['android_version'], '')
@@ -197,6 +211,8 @@ class DeviceAPITests(APITestCase):
 
         self.assert_success_envelope(update_response, status.HTTP_200_OK)
         updated_device = update_response.data['data']['device']
+        self.assert_device_fields(updated_device)
+        self.assert_capability_fields(update_response.data['data']['capabilities'])
         self.assertEqual(updated_device['id'], device_id)
         self.assertEqual(updated_device['name'], 'Updated Pixel')
         self.assertEqual(updated_device['manufacturer'], 'Google')
@@ -238,7 +254,7 @@ class DeviceAPITests(APITestCase):
         )
 
     def test_register_rejects_another_users_device_identifier(self):
-        self.create_device(
+        foreign_device = self.create_device(
             owner=self.other_user,
             identifier='owned-device',
             name='Secret Device',
@@ -253,7 +269,14 @@ class DeviceAPITests(APITestCase):
 
         self.assert_error_envelope(response, status.HTTP_409_CONFLICT)
         self.assertEqual(response.data['error']['code'], 'DEVICE_IDENTIFIER_CONFLICT')
+        self.assertEqual(
+            response.data['error']['message'],
+            'Device identifier is already registered.',
+        )
+        self.assertEqual(set(response.data['error'].keys()), {'code', 'message'})
         self.assertNotIn('Secret Device', str(response.data))
+        self.assertNotIn('owned-device', str(response.data))
+        self.assertNotIn(str(foreign_device.id), str(response.data))
 
         device = Device.objects.get(device_identifier='owned-device')
         self.assertEqual(device.owner, self.other_user)
@@ -328,6 +351,8 @@ class DeviceAPITests(APITestCase):
         devices = response.data['data']['devices']
         self.assertEqual([item['id'] for item in devices], [first.id, second.id])
         self.assertEqual([item['device_identifier'] for item in devices], ['device-1', 'device-2'])
+        for item in devices:
+            self.assert_device_fields(item)
 
     def test_list_devices_returns_empty_list(self):
         self.authenticate()
@@ -348,6 +373,7 @@ class DeviceAPITests(APITestCase):
 
         own_response = self.client.get(detail_url(device.id))
         self.assert_success_envelope(own_response, status.HTTP_200_OK)
+        self.assert_device_fields(own_response.data['data']['device'])
         self.assertEqual(own_response.data['data']['device']['id'], device.id)
 
         other_response = self.client.get(detail_url(other_device.id))
@@ -377,6 +403,7 @@ class DeviceAPITests(APITestCase):
 
         self.assert_success_envelope(response, status.HTTP_200_OK)
         data = response.data['data']['device']
+        self.assert_device_fields(data)
         self.assertEqual(data['name'], 'Updated Pixel')
         self.assertEqual(data['manufacturer'], 'Google')
         self.assertEqual(data['model'], 'Pixel 9')
@@ -456,6 +483,7 @@ class DeviceAPITests(APITestCase):
         response = self.client.get(capabilities_url(device.id))
         self.assert_success_envelope(response, status.HTTP_200_OK)
         capabilities = response.data['data']['capabilities']
+        self.assert_capability_fields(capabilities)
         self.assertEqual(
             [item['action'] for item in capabilities],
             ['flashlight.set', 'wifi.set'],
@@ -500,6 +528,7 @@ class DeviceAPITests(APITestCase):
 
         self.assert_success_envelope(response, status.HTTP_200_OK)
         capabilities = response.data['data']['capabilities']
+        self.assert_capability_fields(capabilities)
         self.assertEqual(
             [item['action'] for item in capabilities],
             ['flashlight.set', 'wifi.set'],
