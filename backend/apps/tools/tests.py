@@ -416,6 +416,29 @@ class ToolRegistryTests(TestCase):
                 )
                 self.assertIn('unexpected', exception.errors)
 
+    def test_invalid_arguments_error_keeps_safe_message_and_separate_details(self):
+        exception = self.assert_registry_error(
+            InvalidToolArgumentsError,
+            'INVALID_ARGUMENTS',
+            validate_tool_request,
+            self.user,
+            'wifi.set',
+            {'enabled': 'yes', 'unexpected': True},
+        )
+
+        self.assertEqual(
+            exception.message,
+            'The supplied tool arguments are invalid.',
+        )
+        self.assertEqual(str(exception), exception.message)
+        self.assertIn('enabled', exception.errors)
+        self.assertIn('unexpected', exception.errors)
+        self.assertNotIn('enabled', exception.message)
+        self.assertNotIn('unexpected', exception.message)
+        self.assertNotIn('yes', exception.message)
+        self.assertNotIn('Must be a boolean.', exception.message)
+        self.assertNotIn('This argument is not allowed.', exception.message)
+
     def test_enabled_tools_require_actual_booleans(self):
         for tool_name in (
             'wifi.set',

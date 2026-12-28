@@ -43,3 +43,14 @@ def not_found(request, exception=None):
         ),
         status=404,
     )
+
+
+def server_error(request):
+    """Return the standard error envelope for unhandled server errors."""
+    return JsonResponse(
+        error_payload(
+            code='API_ERROR',
+            message='The request could not be completed.',
+        ),
+        status=500,
+    )

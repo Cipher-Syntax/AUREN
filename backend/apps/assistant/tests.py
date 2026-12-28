@@ -46,6 +46,25 @@ COMMAND_URL = '/api/v1/assistant/command/'
 PROVIDER_FACTORY_PATCH = (
     'apps.ai_engine.orchestrator.get_configured_provider'
 )
+FORBIDDEN_ERROR_STRINGS = (
+    'errors',
+    'detail',
+    'traceback',
+    'exception',
+    'api_key',
+    'password',
+    'token',
+    'raw provider body',
+)
+FORBIDDEN_METADATA_STRINGS = (
+    'required_capabilities',
+    'permission_requirements',
+    'expected_result',
+    'capabilities',
+    'nvidia/nemotron-3.5-lightning:free',
+    'finish_reason',
+    'input_tokens',
+)
 
 
 class FakeProvider(AIProvider):
@@ -285,12 +304,8 @@ class AssistantCommandAPITests(APITestCase):
             assistant_message_data['content'],
             'Hello. How can I help?',
         )
-        self.assertNotIn(
-            'nvidia/nemotron-3.5-lightning:free',
-            str(response.data),
-        )
-        self.assertNotIn('finish_reason', str(response.data))
-        self.assertNotIn('input_tokens', str(response.data))
+        for forbidden in FORBIDDEN_METADATA_STRINGS:
+            self.assertNotIn(forbidden, str(response.data))
 
         conversation = Conversation.objects.get(pk=conversation_data['id'])
         self.assertEqual(conversation.owner, self.user)
@@ -526,6 +541,8 @@ class AssistantCommandAPITests(APITestCase):
                     'nvidia/nemotron-3.5-lightning:free',
                     str(response.data),
                 )
+                for forbidden in FORBIDDEN_ERROR_STRINGS:
+                    self.assertNotIn(forbidden, str(response.data))
                 self.assertEqual(len(provider.requests), 1)
                 self.assertEqual(
                     Conversation.objects.count(),
@@ -589,6 +606,9 @@ class AssistantCommandAPITests(APITestCase):
             response.data['error']['message'],
             'AI_PROVIDER must be set to "openrouter".',
         )
+        self.assertNotIn(message, str(response.data))
+        for forbidden in FORBIDDEN_ERROR_STRINGS:
+            self.assertNotIn(forbidden, str(response.data))
         user_message = Message.objects.get(
             role=Message.Role.USER,
             content=message,
@@ -624,6 +644,9 @@ class AssistantCommandAPITests(APITestCase):
             response.data['error']['message'],
             'The AI provider returned an invalid response.',
         )
+        self.assertNotIn(message, str(response.data))
+        for forbidden in FORBIDDEN_ERROR_STRINGS:
+            self.assertNotIn(forbidden, str(response.data))
         user_message = Message.objects.get(
             role=Message.Role.USER,
             content=message,
@@ -665,6 +688,9 @@ class AssistantCommandAPITests(APITestCase):
             response.data['error']['message'],
             'AI_CONTEXT_MAX_MESSAGES must be a positive integer.',
         )
+        self.assertNotIn(message, str(response.data))
+        for forbidden in FORBIDDEN_ERROR_STRINGS:
+            self.assertNotIn(forbidden, str(response.data))
         user_message = Message.objects.get(
             role=Message.Role.USER,
             content=message,
@@ -936,12 +962,37 @@ class AssistantToolCallingAPITests(APITestCase):
             )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            set(response.data.keys()),
+            {'success', 'data', 'message'},
+        )
         data = response.data['data']
+        self.assertEqual(
+            set(data.keys()),
+            {
+                'conversation',
+                'user_message',
+                'assistant_message',
+                'tool_requests',
+            },
+        )
         self.assertEqual(
             data['assistant_message']['content'],
             'Requesting Wi-Fi change.',
         )
         self.assertEqual(len(data['tool_requests']), 1)
+        self.assertEqual(
+            set(data['tool_requests'][0].keys()),
+            {
+                'tool_call_id',
+                'type',
+                'arguments',
+                'device_id',
+                'requires_confirmation',
+            },
+        )
+        for forbidden in FORBIDDEN_METADATA_STRINGS:
+            self.assertNotIn(forbidden, str(response.data))
         conversation = Conversation.objects.get(pk=data['conversation']['id'])
         self.assertEqual(
             list(conversation.messages.values_list('role', flat=True)),
@@ -990,6 +1041,15 @@ class AssistantToolCallingAPITests(APITestCase):
             )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            set(response.data['data'].keys()),
+            {
+                'conversation',
+                'user_message',
+                'assistant_message',
+                'tool_requests',
+            },
+        )
         tool_requests = response.data['data']['tool_requests']
         self.assertEqual(
             [request['tool_call_id'] for request in tool_requests],
@@ -999,6 +1059,19 @@ class AssistantToolCallingAPITests(APITestCase):
             [request['requires_confirmation'] for request in tool_requests],
             [True, True, True],
         )
+        for request in tool_requests:
+            self.assertEqual(
+                set(request.keys()),
+                {
+                    'tool_call_id',
+                    'type',
+                    'arguments',
+                    'device_id',
+                    'requires_confirmation',
+                },
+            )
+        for forbidden in FORBIDDEN_METADATA_STRINGS:
+            self.assertNotIn(forbidden, str(response.data))
 
     def test_command_missing_device_for_capability_tool_returns_404(self):
         provider = FakeProvider(
@@ -1143,7 +1216,62 @@ class AssistantToolCallingAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
             code='INVALID_ARGUMENTS',
         )
+        self.assertEqual(
+            set(response.data['error'].keys()),
+            {'code', 'message'},
+        )
         self.assertNotIn('mode', str(response.data))
+        self.assertNotIn('errors', response.data['error'])
+        self.assertNotIn('errors', str(response.data))
+        self.assertNotIn(
+            'Must be one of the allowed values.',
+            str(response.data),
+        )
+        self.assertEqual(
+            Message.objects.filter(role=Message.Role.ASSISTANT).count(),
+            0,
+        )
+
+    def test_command_unexpected_tool_argument_detail_is_not_exposed(self):
+        provider = FakeProvider(
+            response=self.tool_response(
+                tool_calls=[
+                    AIToolCall(
+                        call_id='call_1',
+                        name='assistant.stop',
+                        arguments={
+                            'mode': 'stop',
+                            'unexpected': 'secret-value',
+                        },
+                    )
+                ],
+            )
+        )
+        self.authenticate()
+
+        with patch(PROVIDER_FACTORY_PATCH, return_value=provider):
+            response = self.client.post(
+                COMMAND_URL,
+                {'message': 'Stop'},
+                format='json',
+            )
+
+        self.assert_error_envelope(
+            response,
+            status.HTTP_400_BAD_REQUEST,
+            code='INVALID_ARGUMENTS',
+        )
+        self.assertEqual(
+            set(response.data['error'].keys()),
+            {'code', 'message'},
+        )
+        self.assertNotIn('unexpected', str(response.data))
+        self.assertNotIn('secret-value', str(response.data))
+        self.assertNotIn('errors', response.data['error'])
+        self.assertNotIn(
+            'This argument is not allowed.',
+            str(response.data),
+        )
         self.assertEqual(
             Message.objects.filter(role=Message.Role.ASSISTANT).count(),
             0,
@@ -1211,6 +1339,13 @@ class AssistantToolCallingAPITests(APITestCase):
                     response.data['error']['message'],
                     error.message,
                 )
+                self.assertNotIn('Turn on Wi-Fi', str(response.data))
+                self.assertNotIn(
+                    'nvidia/nemotron-3.5-lightning:free',
+                    str(response.data),
+                )
+                for forbidden in FORBIDDEN_ERROR_STRINGS:
+                    self.assertNotIn(forbidden, str(response.data))
                 self.assertEqual(
                     Message.objects.filter(
                         role=Message.Role.ASSISTANT,

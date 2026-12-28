@@ -279,6 +279,47 @@ The user message is persisted before the provider is resolved or called. If prov
 
 Unit 09 adds no device execution, confirmation persistence or approval, `/assistant/confirm/` or other new assistant endpoints, tools HTTP endpoints, streaming, background jobs, models, migrations, or new dependencies. Confirmation records/approval remain Unit 27 work, and native execution integration remains Unit 28 work.
 
+### Backend Security and API Verification
+
+Unit 10 verifies the backend's security and API behavior with automated tests and documentation. It adds no product features, endpoints, models, migrations, serializers, services, settings, or dependencies. Coverage includes authentication and authorization boundaries, user/device/conversation ownership, tool schema validation, AI provider failure handling, API error consistency, sensitive data handling, and the existing global rate limiting behavior.
+
+Run the verification tests from `backend/`:
+
+```bash
+python manage.py test
+python manage.py test common
+python manage.py test apps.accounts apps.devices apps.conversations apps.tools apps.ai_engine apps.assistant
+```
+
+Default automated tests use injected or mocked AI providers and make no live network calls. The optional live provider test remains gated by `RUN_AI_PROVIDER_LIVE_TESTS` and local credentials.
+
+#### Error envelope and status mapping
+
+All API errors use the standard JSON envelope `{"success": false, "error": {"code": "...", "message": "..."}}` with a JSON content type and safe messages. Generic DRF and request errors map as follows:
+
+| HTTP status | Error code | When |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | Invalid input, malformed JSON, or unsupported request shape |
+| `401` | `AUTHENTICATION_REQUIRED` | Missing, malformed, expired, wrong-type, or inactive-user credentials |
+| `403` | `PERMISSION_DENIED` | Authenticated user lacks permission for the action or resource |
+| `404` | `NOT_FOUND` | Unknown route or foreign/missing owned resource |
+| `405` | `METHOD_NOT_ALLOWED` | Unsupported HTTP method for an existing route |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | Unsupported request content type |
+| `429` | `RATE_LIMIT_EXCEEDED` | Existing global throttle limit exceeded |
+| `500` | `API_ERROR` | Unhandled server error (generic safe fallback) |
+
+App-specific errors use stable codes and statuses: `409` `DEVICE_IDENTIFIER_CONFLICT`; `422` `CAPABILITY_UNAVAILABLE`; `500` `AI_ENGINE_ERROR` and `TOOL_ERROR`; `502` `AI_PROVIDER_ERROR`; `503` `AI_PROVIDER_NOT_CONFIGURED` and `NETWORK_UNAVAILABLE`; and `504` `OPERATION_TIMEOUT`. Unhandled server errors return the generic `API_ERROR` JSON envelope through `common.views.server_error` (wired as `handler500`) when `DEBUG=False`, without stack traces or exception details.
+
+#### Global rate limiting
+
+The existing global DRF throttling configuration is unchanged: `AnonRateThrottle` at `100/min` and `UserRateThrottle` at `1000/min`. Exceeding either limit returns HTTP `429` with the standard `RATE_LIMIT_EXCEEDED` envelope. Unit 10 adds no new throttle classes, scoped rates, or throttle settings.
+
+#### Sensitive data handling
+
+Passwords are stored hashed and are never returned in API responses. Access and refresh tokens appear only in the `data.tokens` object of register, login, and refresh responses; logout returns `data: null`. Resource responses expose only their documented serializer fields and never include owner, credential, or token fields. API keys, raw provider bodies, stack traces, internal exception details, and field-level validation details are not exposed in error responses. `backend/.env` remains local and git-ignored, and `backend/.env.example` contains only blank or placeholder values for secrets.
+
+Unit 10 non-goals include new endpoints, models, migrations, dependencies, throttle policy changes, production deployment hardening (including the production email backend; `manage.py check --deploy` `mail.E001` belongs to Unit 37), and mobile or native Android changes.
+
 ## Platform
 
 AUREN initially targets Android devices.

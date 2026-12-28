@@ -448,7 +448,10 @@ class ProviderConfigurationTests(SimpleTestCase):
             'AI_PROVIDER_NOT_CONFIGURED',
         )
 
-    @override_settings(AI_PROVIDER='openai')
+    @override_settings(
+        AI_PROVIDER='openai',
+        AI_API_KEY='test-secret-api-key',
+    )
     def test_factory_rejects_unsupported_provider(self):
         with self.assertRaises(AIProviderNotConfiguredError) as context:
             get_configured_provider()
@@ -457,6 +460,7 @@ class ProviderConfigurationTests(SimpleTestCase):
             context.exception.code,
             'AI_PROVIDER_NOT_CONFIGURED',
         )
+        self.assertNotIn('test-secret-api-key', context.exception.message)
 
     @override_settings(
         AI_PROVIDER='openrouter',
@@ -512,6 +516,7 @@ class ProviderConfigurationTests(SimpleTestCase):
             context.exception.code,
             'AI_PROVIDER_NOT_CONFIGURED',
         )
+        self.assertNotIn('test-secret-api-key', context.exception.message)
 
     def test_factory_rejects_invalid_optional_settings(self):
         invalid_settings = [
@@ -542,6 +547,10 @@ class ProviderConfigurationTests(SimpleTestCase):
                     self.assertEqual(
                         context.exception.code,
                         'AI_PROVIDER_NOT_CONFIGURED',
+                    )
+                    self.assertNotIn(
+                        'test-secret-api-key',
+                        context.exception.message,
                     )
 
 
@@ -794,17 +803,31 @@ class OpenRouterProviderRequestTests(SimpleTestCase):
     def test_connection_error_maps_to_network_unavailable(self):
         original_error = openai.APIConnectionError(request=sdk_request())
         fake_client = FakeClient(error=original_error)
-        provider = make_provider(client=fake_client)
+        provider = make_provider(
+            client=fake_client,
+            api_key='sk-super-secret-key',
+        )
 
         with self.assertRaises(AIProviderNetworkError) as context:
             provider.generate_response(
                 AIRequest(
-                    messages=[AIMessage(role='user', content='Hello.')]
+                    messages=[
+                        AIMessage(
+                            role='user',
+                            content='private user message',
+                        )
+                    ]
                 )
             )
 
         self.assertEqual(context.exception.code, 'NETWORK_UNAVAILABLE')
+        self.assertEqual(
+            context.exception.message,
+            'The AI provider is currently unreachable.',
+        )
         self.assertIs(context.exception.__cause__, original_error)
+        self.assertNotIn('sk-super-secret-key', context.exception.message)
+        self.assertNotIn('private user message', context.exception.message)
 
     def test_status_error_maps_to_provider_error_with_safe_message(self):
         request = sdk_request()
@@ -844,18 +867,93 @@ class OpenRouterProviderRequestTests(SimpleTestCase):
             body={'error': {'message': 'raw provider body'}},
         )
         fake_client = FakeClient(error=original_error)
-        provider = make_provider(client=fake_client)
+        provider = make_provider(
+            client=fake_client,
+            api_key='sk-super-secret-key',
+        )
 
         with self.assertRaises(AIProviderError) as context:
             provider.generate_response(
                 AIRequest(
-                    messages=[AIMessage(role='user', content='Hello.')]
+                    messages=[
+                        AIMessage(
+                            role='user',
+                            content='private user message',
+                        )
+                    ]
                 )
             )
 
         self.assertEqual(context.exception.code, 'AI_PROVIDER_ERROR')
+        self.assertEqual(
+            context.exception.message,
+            'The AI provider could not process the request.',
+        )
         self.assertIs(context.exception.__cause__, original_error)
         self.assertNotIn('provider failure', context.exception.message)
+        self.assertNotIn('raw provider body', context.exception.message)
+        self.assertNotIn('sk-super-secret-key', context.exception.message)
+        self.assertNotIn('private user message', context.exception.message)
+
+    def test_malformed_provider_response_message_is_safe(self):
+        cases = [
+            (
+                SimpleNamespace(
+                    status='failed',
+                    output_text='raw provider body',
+                    model='test-model',
+                ),
+                'The AI provider did not return a completed response.',
+            ),
+            (
+                SimpleNamespace(
+                    status='completed',
+                    output_text='raw provider body',
+                    model='',
+                ),
+                'The AI provider returned an invalid model.',
+            ),
+            (
+                SimpleNamespace(
+                    status='completed',
+                    output_text='',
+                    model='test-model',
+                ),
+                'The AI provider returned an empty response.',
+            ),
+        ]
+
+        for response, expected_message in cases:
+            with self.subTest(expected_message=expected_message):
+                fake_client = FakeClient(response=response)
+                provider = make_provider(
+                    client=fake_client,
+                    api_key='sk-super-secret-key',
+                )
+
+                with self.assertRaises(AIProviderError) as context:
+                    provider.generate_response(
+                        AIRequest(
+                            messages=[
+                                AIMessage(
+                                    role='user',
+                                    content='private user message',
+                                )
+                            ]
+                        )
+                    )
+
+                self.assertEqual(context.exception.code, 'AI_PROVIDER_ERROR')
+                self.assertEqual(context.exception.message, expected_message)
+                self.assertNotIn(
+                    'sk-super-secret-key',
+                    context.exception.message,
+                )
+                self.assertNotIn('raw provider body', context.exception.message)
+                self.assertNotIn(
+                    'private user message',
+                    context.exception.message,
+                )
 
 
 class AIProviderSmokeCommandTests(SimpleTestCase):
@@ -1538,6 +1636,11 @@ class OrchestratorCommandTests(TestCase):
                 self.assertEqual(len(messages), 1)
                 self.assertEqual(messages[0].role, Message.Role.USER)
                 self.assertEqual(messages[0].content, message)
+                self.assertFalse(
+                    conversation.messages.filter(
+                        role=Message.Role.ASSISTANT,
+                    ).exists()
+                )
 
     def test_provider_failure_on_existing_conversation_keeps_only_user_message(self):
         conversation = Conversation.objects.create(
