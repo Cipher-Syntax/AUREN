@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     # LOCAL APPS
     'apps.accounts.apps.AccountsConfig',
     'apps.ai_engine.apps.AiEngineConfig',
+    'apps.assistant.apps.AssistantConfig',
     'apps.conversations.apps.ConversationsConfig',
     'apps.devices.apps.DevicesConfig',
     'apps.tools.apps.ToolsConfig',
@@ -201,3 +202,4 @@ AI_MODEL = config('AI_MODEL', default='')
 AI_BASE_URL = config('AI_BASE_URL', default='https://openrouter.ai/api/v1')
 AI_TIMEOUT_SECONDS = config('AI_TIMEOUT_SECONDS', default=30.0, cast=float)
 AI_MAX_RETRIES = config('AI_MAX_RETRIES', default=0, cast=int)
+AI_CONTEXT_MAX_MESSAGES = config('AI_CONTEXT_MAX_MESSAGES', default=20, cast=int)
