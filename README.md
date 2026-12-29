@@ -320,6 +320,29 @@ Passwords are stored hashed and are never returned in API responses. Access and 
 
 Unit 10 non-goals include new endpoints, models, migrations, dependencies, throttle policy changes, production deployment hardening (including the production email backend; `manage.py check --deploy` `mail.E001` belongs to Unit 37), and mobile or native Android changes.
 
+## Mobile Application
+
+The React Native Expo application lives in `mobile/` and uses JavaScript (`.js`) source files with Expo Router. Interface styling uses React Native's built-in `StyleSheet` API (`StyleSheet.create`) with shared monochromatic dark-mode design tokens in `mobile/src/constants/theme.js`; NativeWind and Tailwind CSS are not used.
+
+Install dependencies and start the app from the `mobile/` directory:
+
+```bash
+cd mobile
+npm install
+npx expo start
+```
+
+Verify the JavaScript Android bundle with:
+
+```bash
+npx expo-doctor
+npx expo export --platform android
+```
+
+The mobile structure keeps routes in `mobile/src/app/` and non-route code in `mobile/src/components/`, `mobile/src/hooks/`, `mobile/src/services/`, `mobile/src/constants/`, and `mobile/src/types/`. Static assets live in `mobile/assets/`, and `mobile/modules/` is reserved for later custom native Android integration.
+
+Unit 11 establishes only the JavaScript application foundation, the dark AUREN entry screen, and shared design tokens. It adds no backend API client, authentication, dashboard, or native Android module yet. Later custom native functionality requires an Expo development build rather than Expo Go. Local environment values belong in `mobile/.env`, which is ignored by git; `mobile/.env.example` contains only the blank `EXPO_PUBLIC_API_URL=` placeholder, and real secrets must never be committed.
+
 ## Platform
 
 AUREN initially targets Android devices.
