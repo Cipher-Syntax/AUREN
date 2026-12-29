@@ -322,7 +322,7 @@ Unit 10 non-goals include new endpoints, models, migrations, dependencies, throt
 
 ## Mobile Application
 
-The React Native Expo application lives in `mobile/` and uses JavaScript (`.js`) source files with Expo Router. Interface styling uses React Native's built-in `StyleSheet` API (`StyleSheet.create`) with shared monochromatic dark-mode design tokens in `mobile/src/constants/theme.js`; NativeWind and Tailwind CSS are not used.
+The React Native Expo application lives in `mobile/` and uses JavaScript (`.js`) source files with Expo Router. Interface styling uses React Native's built-in `StyleSheet` API (`StyleSheet.create`) with shared monochromatic dark-mode design tokens in `mobile/src/constants/theme.js`; NativeWind and Tailwind CSS are not used. Backend communication goes through the centralized axios client in `mobile/src/services/apiClient.js`.
 
 Install dependencies and start the app from the `mobile/` directory:
 
@@ -341,7 +341,28 @@ npx expo export --platform android
 
 The mobile structure keeps routes in `mobile/src/app/` and non-route code in `mobile/src/components/`, `mobile/src/hooks/`, `mobile/src/services/`, `mobile/src/constants/`, and `mobile/src/types/`. Static assets live in `mobile/assets/`, and `mobile/modules/` is reserved for later custom native Android integration.
 
-Unit 11 establishes only the JavaScript application foundation, the dark AUREN entry screen, and shared design tokens. It adds no backend API client, authentication, dashboard, or native Android module yet. Later custom native functionality requires an Expo development build rather than Expo Go. Local environment values belong in `mobile/.env`, which is ignored by git; `mobile/.env.example` contains only the blank `EXPO_PUBLIC_API_URL=` placeholder, and real secrets must never be committed.
+Unit 11 establishes the JavaScript application foundation, the dark AUREN entry screen, and shared design tokens. Unit 12 adds the service-only backend API client described below. Authentication, the dashboard, and the native Android module are not implemented yet. Later custom native functionality requires an Expo development build rather than Expo Go.
+
+### Mobile API Client
+
+Unit 12 implements `mobile/src/services/apiClient.js` using `axios` as the single HTTP dependency. The client reads `EXPO_PUBLIC_API_URL` at request time. The value is the backend origin only, for example `http://192.168.1.20:8000`; the client appends `/api/v1/` and the request path. On a physical Android device, use a backend address reachable from the device (such as the development machine's LAN address). Set local values in `mobile/.env`, which is ignored by git; `mobile/.env.example` contains only the blank `EXPO_PUBLIC_API_URL=` placeholder, and real secrets must never be committed.
+
+`apiRequest(path, options)` sends the request and returns the backend success envelope's `data` payload unchanged. Failures reject with a typed `ApiError` carrying a stable `code`, a safe `message`, and an HTTP `status` (or `null` for configuration, validation, timeout, and network failures).
+
+```js
+import { ApiError, apiRequest } from "../services/apiClient";
+
+const loginData = await apiRequest("/auth/login/", {
+    method: "POST",
+    body: { username: "example-user", password: "example-password" },
+});
+
+const conversations = await apiRequest("/conversations/", {
+    token: loginData.tokens.access,
+});
+```
+
+Supported request options are `method` (`GET`, `POST`, `PATCH`, `PUT`, or `DELETE`; default `GET`), `body` (JSON-serialized when provided), `token` (optional per-request Bearer token), `headers` (additional headers), and `timeoutMs` (default `45000` ms). The client validates paths and base URLs, preserves backend error codes and messages from standard error envelopes, normalizes timeout, network, and non-envelope HTTP failures, and does not expose tokens, request bodies, headers, raw response bodies, or raw axios errors. Unit 12 adds no authentication screens, token storage or global auth state, token refresh/logout flows, UI changes, domain service wrappers, retries, caching, offline queueing, or native Android code.
 
 ## Platform
 
