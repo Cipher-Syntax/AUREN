@@ -110,7 +110,7 @@ AUREN is built around the following technologies:
 - **React Native and Expo** for the Android application.
 - **JavaScript** for mobile application development.
 - **Kotlin** for native Android functionality.
-- **NativeWind and Tailwind CSS** for interface styling.
+- **React Native StyleSheet** for interface styling.
 - **Python and Django** for backend development.
 - **Django REST Framework** for API development.
 - **PostgreSQL** for persistent application data.
