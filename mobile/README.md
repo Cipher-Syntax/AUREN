@@ -1,56 +1,39 @@
-# Welcome to your Expo app 👋
+# AUREN Mobile Application
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The AUREN mobile application is built with React Native and Expo using Expo Router. All application source files are JavaScript (`.js`), and interface styling uses React Native's built-in `StyleSheet` API with shared monochromatic dark-mode design tokens.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Setup
 
 ```bash
-npm run reset-project
+cd mobile
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Use the Expo CLI output to open the app on an Android emulator or device.
 
-### Other setup steps
+## Verification
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npx expo-doctor
+npx expo export --platform android
+```
 
-## Learn more
+The export command bundles the JavaScript app for Android and writes generated output to the git-ignored `dist/` directory.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Structure
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- `src/app/` — Expo Router screens and layouts.
+- `src/components/` — Reusable UI components (placeholder until later units).
+- `src/constants/theme.js` — Shared monochromatic colors, spacing, radii, typography, shadows, opacity, and line-height helper.
+- `src/hooks/` — Custom React hooks (placeholder until later units).
+- `src/services/` — API and native bridge services (placeholder until later units).
+- `src/types/` — Shared JSDoc data contracts (placeholder until later units).
+- `assets/` — Static app icons, splash assets, and images.
+- `modules/` — Reserved for custom native Android integration in later units.
 
-## Join the community
+The current foundation renders only the static AUREN entry screen. It adds no API client, authentication, dashboard, or native Android module yet. Later custom native functionality requires an Expo development build rather than Expo Go.
 
-Join our community of developers creating universal apps.
+## Environment
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Local environment values belong in `mobile/.env`, which is ignored by git. Only blank or example placeholders belong in `mobile/.env.example`; never commit real credentials or secret values.
