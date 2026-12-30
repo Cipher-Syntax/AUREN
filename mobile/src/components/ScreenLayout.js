@@ -9,6 +9,7 @@ export function ScreenLayout({ children, contentContainerStyle }) {
                 style={styles.scrollView}
                 contentContainerStyle={[styles.content, contentContainerStyle]}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
             >
                 {children}
             </ScrollView>
