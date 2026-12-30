@@ -341,7 +341,7 @@ npx expo export --platform android
 
 The mobile structure keeps routes in `mobile/src/app/` and non-route code in `mobile/src/components/`, `mobile/src/hooks/`, `mobile/src/services/`, `mobile/src/constants/`, and `mobile/src/types/`. Static assets live in `mobile/assets/`, and `mobile/modules/` is reserved for later custom native Android integration.
 
-Unit 11 establishes the JavaScript application foundation and shared design tokens. Unit 12 adds the service-only backend API client described below. Unit 13 adds mobile registration, login, secure session storage, session restoration, refresh-on-401 handling, protected route redirects, logout, and a minimal signed-in placeholder. The Unit 14 dashboard/full tab navigation and the native Android module are not implemented yet. Later custom native functionality requires an Expo development build rather than Expo Go.
+Unit 11 establishes the JavaScript application foundation and shared design tokens. Unit 12 adds the service-only backend API client described below. Unit 13 adds mobile registration, login, secure session storage, session restoration, refresh-on-401 handling, protected route redirects, and logout. Unit 14 adds the authenticated dashboard, four-tab navigation shell, assistant status display/preview, and backend connection status card. The native Android voice/runtime module and later device/conversation features are not implemented yet. Later custom native functionality requires an Expo development build rather than Expo Go.
 
 ### Mobile API Client
 
@@ -377,6 +377,15 @@ Unit 13 implements the authentication flow on top of the Unit 03 auth endpoints 
 - **Unit 13 non-goals:** Unit 14 dashboard and full tab navigation beyond the `index` placeholder, assistant status/orb UI, settings, device management screens, conversation UI, native Android functionality, password reset/change, email verification, account deletion, profile editing, social/OAuth login, and biometric token unlock.
 
 No real passwords, tokens, or local environment values belong in documentation. `mobile/.env.example` remains the blank `EXPO_PUBLIC_API_URL=` placeholder.
+
+### Mobile Dashboard and Navigation
+
+Unit 14 replaces the Unit 13 signed-in placeholder with AUREN's authenticated dashboard and main navigation:
+
+- **Tabs:** The protected `(app)` group renders four bottom tabs in order: `Dashboard`, `Conversations`, `Devices`, and `Settings`, wrapped in `AssistantStatusProvider`. Conversations and Devices are minimal placeholder screens reserved for later units. Settings shows signed-in account information (username and optional email) and the logout action moved from the old dashboard placeholder; logout reuses Unit 13's `useAuth().logout` clearing behavior and returns to login even when the backend is unreachable.
+- **Dashboard:** `Dashboard` uses the shared layout/header/card components and contains an assistant status card followed by a connection status card. The assistant status supports `idle`, `listening`, `processing`, and `speaking` with distinct monochrome icons, labels, and copy, defaults to `idle`, and is shared through the in-memory `useAssistantStatus` provider/hook. A clearly labeled temporary preview control switches states until later voice/native units supply real runtime state. No account details or logout appear on the Dashboard.
+- **Connection status:** `useConnectionStatus` probes the existing unversioned `GET /health/` endpoint on Dashboard focus and on manual Retry, with a 5-second timeout via the minimal `apiHealthRequest` helper in `apiClient.js` and strict payload validation in `connectionService.js`. It displays `checking`, `connected`, or `offline` using monochrome icons/labels/copy and shows Retry only when offline. The probe sends no Authorization header, does not refresh or alter auth state, does not poll in the background, and requires no backend changes.
+- **Scope:** Unit 14 adds no new dependencies or tooling and no voice/microphone controls, device or conversation features, settings preferences, native Android code, or backend/database changes.
 
 ## Platform
 
