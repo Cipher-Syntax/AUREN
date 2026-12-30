@@ -52,6 +52,7 @@ export default function AppLayout() {
             <Tabs
                 screenOptions={{
                     headerShown: false,
+                    tabBarHideOnKeyboard: true,
                     sceneStyle: { backgroundColor: colors.background },
                     tabBarActiveTintColor: colors.textPrimary,
                     tabBarInactiveTintColor: colors.textTertiary,
