@@ -10,6 +10,11 @@ import axios from "axios";
  */
 
 /**
+ * @typedef {Object} ApiHealthRequestOptions
+ * @property {number} [timeoutMs]
+ */
+
+/**
  * @typedef {Object} ApiSuccessEnvelope
  * @property {true} success
  * @property {*} data
@@ -23,6 +28,7 @@ import axios from "axios";
  */
 
 export const API_DEFAULT_TIMEOUT_MS = 45000;
+export const API_HEALTH_TIMEOUT_MS = 5000;
 
 const API_VERSION_PATH = "/api/v1";
 const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT", "DELETE"]);
@@ -183,9 +189,9 @@ function validateHeaders(headers) {
     return validatedHeaders;
 }
 
-function validateTimeout(timeoutMs) {
+function validateTimeout(timeoutMs, defaultTimeoutMs = API_DEFAULT_TIMEOUT_MS) {
     if (timeoutMs === undefined) {
-        return API_DEFAULT_TIMEOUT_MS;
+        return defaultTimeoutMs;
     }
 
     if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
@@ -263,6 +269,35 @@ function isTimeoutError(error) {
     return typeof error.message === "string" && /timeout/i.test(error.message);
 }
 
+async function sendRequest(requestConfig) {
+    try {
+        const response = await httpClient.request(requestConfig);
+
+        return handleResponse(response);
+    } catch (error) {
+        if (error instanceof ApiError) {
+            throw error;
+        }
+
+        if (axios.isAxiosError(error)) {
+            if (isTimeoutError(error)) {
+                throw new ApiError("OPERATION_TIMEOUT", "The request timed out. Please try again.");
+            }
+
+            if (error.response) {
+                return handleResponse(error.response);
+            }
+
+            throw new ApiError(
+                "NETWORK_UNAVAILABLE",
+                "Unable to reach the server. Check your connection and try again.",
+            );
+        }
+
+        throw new ApiError("API_REQUEST_FAILED", "The request could not be completed.");
+    }
+}
+
 /**
  * Send a request to the AUREN backend and return the success envelope's data payload.
  *
@@ -299,30 +334,36 @@ export async function apiRequest(path, options = {}) {
         requestConfig.data = options.body;
     }
 
-    try {
-        const response = await httpClient.request(requestConfig);
+    return sendRequest(requestConfig);
+}
 
-        return handleResponse(response);
-    } catch (error) {
-        if (error instanceof ApiError) {
-            throw error;
-        }
-
-        if (axios.isAxiosError(error)) {
-            if (isTimeoutError(error)) {
-                throw new ApiError("OPERATION_TIMEOUT", "The request timed out. Please try again.");
-            }
-
-            if (error.response) {
-                return handleResponse(error.response);
-            }
-
-            throw new ApiError(
-                "NETWORK_UNAVAILABLE",
-                "Unable to reach the server. Check your connection and try again.",
-            );
-        }
-
-        throw new ApiError("API_REQUEST_FAILED", "The request could not be completed.");
+/**
+ * Check the unversioned AUREN health endpoint and return its success envelope data.
+ *
+ * @param {ApiHealthRequestOptions} [options]
+ * @returns {Promise<*>}
+ */
+export async function apiHealthRequest(options = {}) {
+    if (!isPlainObject(options)) {
+        throw invalidRequest("Request options must be a plain object.");
     }
+
+    if (Object.keys(options).some((key) => key !== "timeoutMs")) {
+        throw invalidRequest("The health request only accepts an optional timeoutMs option.");
+    }
+
+    const timeoutMs = validateTimeout(options.timeoutMs, API_HEALTH_TIMEOUT_MS);
+    const origin = resolveApiOrigin();
+    const requestConfig = {
+        baseURL: origin,
+        url: "/health/",
+        method: "GET",
+        headers: {
+            Accept: "application/json",
+        },
+        timeout: timeoutMs,
+        validateStatus: () => true,
+    };
+
+    return sendRequest(requestConfig);
 }
