@@ -1,0 +1,6 @@
+{
+    "platforms": ["android"],
+    "android": {
+        "modules": ["com.auren.native.bridge.AurenModule"]
+    }
+}
